@@ -33,6 +33,10 @@ elif [ -f "$LEGACY_PLIST" ] || [ -e "$LEGACY_BIN" ]; then
   echo "Leftover: files from ${LEGACY_LABEL} are still present. Run ./install.sh to migrate, or ./uninstall.sh to remove them."
 fi
 
+if personal_agent_present; then
+  echo "Older agent: ${PERSONAL_LABEL} is still installed. Run ./install.sh --migrate to replace it."
+fi
+
 if [ "$(uname -s)" != "Darwin" ]; then
   echo "DFR backlight: (ioreg only available on macOS)"
   exit 0
@@ -41,7 +45,7 @@ fi
 dfr="$(ioreg -r -n backlight-dfr -l -w 0 2>/dev/null || true)"
 if [ -z "$dfr" ]; then
   echo "DFR backlight: no backlight-dfr device found."
-  echo "This helper's wake watcher uses AppleARMBacklight, which is present on"
+  echo "This helper's backlight watcher uses AppleARMBacklight, which is present on"
   echo "Apple Silicon Touch Bar Macs. Intel Macs are untested."
   exit 0
 fi

@@ -6,9 +6,30 @@ cd "$(CDPATH='' cd -- "$(dirname "$0")" && pwd)"
 # shellcheck source=common.sh
 source ./common.sh
 
-if [ "${1:-}" = "--status" ]; then
-  exec ./status.sh
-fi
+MIGRATE=0
+INTERVAL=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --status) exec ./status.sh ;;
+    --migrate) MIGRATE=1 ;;
+    --interval)
+      shift
+      INTERVAL="${1:-}"
+      case "$INTERVAL" in ''|*[!0-9.]*) echo "--interval needs a number of seconds (0 disables the safety timer)." >&2; exit 2 ;; esac
+      ;;
+    -h|--help)
+      cat <<USAGE
+usage: ./install.sh [--migrate] [--interval SECONDS]
+  --migrate           also stop and remove the older personal agent ${PERSONAL_LABEL}
+  --interval SECONDS  safety-timer period written to the LaunchAgent (default 2, 0 disables)
+  --status            print status and exit
+USAGE
+      exit 0
+      ;;
+    *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
+  esac
+  shift
+done
 
 if [ "$(uname -s)" != "Darwin" ]; then
   echo "barless only runs on macOS." >&2
@@ -26,7 +47,7 @@ if ! command -v clang >/dev/null 2>&1; then
   exit 1
 fi
 
-clang -framework Foundation -framework IOKit -O2 -o barless barless.m
+clang "${BARLESS_FRAMEWORKS[@]}" -O2 -Wall -o barless barless.m
 
 mkdir -p "$PREFIX" "$AGENT_DIR" "$(dirname "$LOG")"
 cp -f barless "$BIN"
@@ -39,6 +60,20 @@ fi
 
 # Stop and remove a leftover touchbar-off agent so both do not run at once.
 remove_legacy_touchbar_off
+
+# The older personal agent is only replaced on request.
+if should_migrate_personal "$MIGRATE"; then
+  migrate_personal_agent
+fi
+
+ENV_BLOCK=""
+if [ -n "$INTERVAL" ]; then
+  ENV_BLOCK="  <key>EnvironmentVariables</key>
+  <dict>
+    <key>BARLESS_INTERVAL</key>
+    <string>${INTERVAL}</string>
+  </dict>"
+fi
 
 cat > "$PLIST" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -55,6 +90,13 @@ cat > "$PLIST" <<PLIST
   <true/>
   <key>KeepAlive</key>
   <true/>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>ThrottleInterval</key>
+  <integer>5</integer>
+${ENV_BLOCK}
 </dict>
 </plist>
 PLIST

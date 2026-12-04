@@ -10,5 +10,5 @@ if ! command -v clang >/dev/null 2>&1; then
   exit 1
 fi
 
-clang -framework Foundation -framework IOKit -O2 -o barless barless.m
+clang -framework Foundation -framework AppKit -framework IOKit -O2 -Wall -o barless barless.m
 echo "Built ./barless"

@@ -1,5 +1,5 @@
 CC     ?= clang
-CFLAGS ?= -framework Foundation -framework IOKit -O2
+CFLAGS ?= -framework Foundation -framework AppKit -framework IOKit -O2 -Wall
 SRC     = barless.m
 BIN     = barless
 
