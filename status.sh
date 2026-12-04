@@ -1,5 +1,5 @@
 #!/bin/bash
-# Print LaunchAgent state and the Touch Bar (DFR) backlight brightness.
+# Print LaunchAgent state and the Touch Bar (DFR) backlight power state.
 set -euo pipefail
 
 cd "$(CDPATH='' cd -- "$(dirname "$0")" && pwd)"
@@ -14,6 +14,9 @@ if command -v launchctl >/dev/null 2>&1 && launchctl print "${DOMAIN}/${LABEL}" 
   state="$(printf '%s\n' "$info" | awk '/^[[:space:]]*state = / { print $3; exit }')"
   pid="$(printf '%s\n' "$info" | awk '/^[[:space:]]*pid = / { print $3; exit }')"
   echo "State: running (launchctl state=${state:-unknown}${pid:+, pid ${pid}})"
+  if [ -n "${pid:-}" ]; then
+    echo "PID: ${pid}"
+  fi
 else
   if [ -f "$PLIST" ]; then
     echo "State: loaded plist present but agent is not running"
@@ -50,15 +53,27 @@ if [ -z "$dfr" ]; then
   exit 0
 fi
 
+# The IODisplayParameters "brightness" value often stays at a small non-zero
+# number (18 on the tested M1 MacBook Pro) even when the backlight is off.
+# "off" is CurrentPowerState == 0, or BrightnessMilliNits == 0 if power is missing.
+power="$(printf '%s\n' "$dfr" | sed -n 's/.*"CurrentPowerState"=\([0-9][0-9]*\).*/\1/p' | head -n 1)"
+millinits="$(printf '%s\n' "$dfr" | sed -n 's/.*"BrightnessMilliNits"={[^}]*"value"=\([0-9][0-9]*\).*/\1/p' | head -n 1)"
 brightness="$(printf '%s\n' "$dfr" | sed -n 's/.*"brightness"={[^}]*"value"=\([0-9][0-9]*\).*/\1/p' | head -n 1)"
 raw="$(printf '%s\n' "$dfr" | sed -n 's/.*"rawBrightness"={[^}]*"value"=\([0-9][0-9]*\).*/\1/p' | head -n 1)"
-power="$(printf '%s\n' "$dfr" | sed -n 's/.*"CurrentPowerState"=\([0-9][0-9]*\).*/\1/p' | head -n 1)"
 
-echo "DFR brightness:     ${brightness:-unknown} (off when this is 0)"
-echo "DFR rawBrightness:  ${raw:-unknown} (this may stay at 15 even when the bar is off)"
 echo "DFR power state:    ${power:-unknown} (off when this is 0)"
+echo "DFR milli-nits:     ${millinits:-unknown} (off when this is 0)"
+echo "DFR brightness:     ${brightness:-unknown} (informational; this may stay non-zero when the bar is off)"
+echo "DFR rawBrightness:  ${raw:-unknown} (informational; this may stay at 15 even when the bar is off)"
 
-if [ "${brightness:-}" = "0" ]; then
+off=0
+if [ "${power:-}" = "0" ]; then
+  off=1
+elif [ -z "${power:-}" ] && [ "${millinits:-}" = "0" ]; then
+  off=1
+fi
+
+if [ "$off" = "1" ]; then
   echo "Backlight looks off."
 else
   echo "Backlight does not look off. If the strip is still drawn, try:"

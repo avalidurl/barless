@@ -56,15 +56,15 @@ This boots the agent out, removes the LaunchAgent plist and the installed binary
 
 `./install.sh --status` prints the same report.
 
-You want the agent running, and the DFR backlight `brightness` at `0`. `rawBrightness` may stay at `15` even when the bar is off; that is normal. `CurrentPowerState` should be `0`.
+You want the agent running, and the DFR backlight `CurrentPowerState` at `0`. `BrightnessMilliNits` should also be `0`. The IODisplayParameters `brightness` value may stay at a small non-zero number (18 on the tested M1 MacBook Pro) even when the bar is off; that is normal, and `rawBrightness` may stay at `15`.
 
 To check the same values yourself:
 
 ```bash
-ioreg -r -n backlight-dfr -l -w 0 | grep -E 'brightness|rawBrightness|CurrentPowerState'
+ioreg -r -n backlight-dfr -l -w 0 | grep -E 'CurrentPowerState|BrightnessMilliNits|brightness|rawBrightness'
 ```
 
-If brightness is `0` but the strip is still drawn:
+If the power state is `0` but the strip is still drawn:
 
 ```bash
 launchctl disable gui/$(id -u)/com.apple.nowplayingtouchui
